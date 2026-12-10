@@ -16,10 +16,10 @@ jobs:
       - name: Build the LaTeX document
         uses: xu-cheng/latex-action@v4
         with:
-          docker_image: "ghcr.io/xu-cheng/texlive-alpine:20260701"
+          docker_image: "ghcr.io/xu-cheng/texlive-alpine:20261001"
           latexmk_use_xelatex: true
           latexmk_shell_escape: true
-          args: "-pdf -file-line-error -halt-on-error -interaction=batchmode -8bit"
+          args: "-pdf -file-line-error -halt-on-error -interaction=nonstopmode -8bit -recorder"
           extra_system_packages: |
             unzip
             wget
@@ -39,6 +39,26 @@ jobs:
             font-noto
             font-noto-cjk
           pre_compile: |
+            # Install the exact RC4 release into this disposable container.
+            rc_dir="$(mktemp -d)"
+            curl --fail --location --retry 3 \
+              "https://github.com/CTeX-org/ctex-kit/releases/download/xeCJK-v3.10.7-rc4/xecjk-v3.10.7-rc4-e07fcbf2.zip" \
+              -o "$rc_dir/rc4.zip"
+            printf '%s  %s\n' \
+              '65f68771f8a54af4b71f152d533d106bac6898e460d42dbaa0dc4b3dd164c3f4' \
+              "$rc_dir/rc4.zip" | sha256sum -c -
+            unzip -q "$rc_dir/rc4.zip" -d "$rc_dir/release"
+            texmf_local="$(kpsewhich -var-value=TEXMFLOCAL)"
+            test -n "$texmf_local"
+            mkdir -p "$texmf_local"
+            unzip -oq "$rc_dir/release/xecjk.tds.zip" -d "$texmf_local"
+            mktexlsr "$texmf_local"
+            # Confirm that TeX resolves the newly installed package.
+            loaded="$(kpsewhich xeCJK.sty)"
+            echo "Selected xeCJK: $loaded"
+            test "$loaded" = "$texmf_local/tex/xelatex/xecjk/xeCJK.sty"
+            sha256sum "$loaded"
+            grep -A 1 -F '\ProvidesExplPackage' "$loaded"
             umask 0 && npm config set cache /tmp/.npm
             git clone https://github.com/googlefonts/RobotoMono
             curl -L -o cm-unicode.zip "https://mirrors.ctan.org/fonts/cm-unicode.zip"
